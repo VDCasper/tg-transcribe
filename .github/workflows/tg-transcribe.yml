@@ -1,0 +1,54 @@
+name: tg-transcribe
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "opaque job id (no personal data)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tg-${{ inputs.job_id }}
+  cancel-in-progress: false
+
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: deps
+        run: python -m pip install --quiet -r requirements.txt
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-large-v3-turbo
+          restore-keys: hf-${{ runner.os }}-
+
+      - uses: actions/checkout@v4
+        with:
+          repository: VDCasper/tg-transcribe-archive
+          token: ${{ secrets.TG_PRIVATE_TOKEN }}
+          path: archive
+
+      - name: transcribe
+        env:
+          GH_TOKEN: ${{ secrets.TG_PRIVATE_TOKEN }}
+          TG_PRIVATE_REPO: VDCasper/tg-transcribe-archive
+          TG_MODEL: large-v3-turbo
+          JOB_ID: ${{ inputs.job_id }}
+        run: python tg_whisper.py archive
